@@ -356,8 +356,7 @@ export class SessionStarter {
   }
 
   /**
-   * ACP `initialize` then `authenticate` with a method id only (agy's own login: gemini-api-key when GEMINI_API_KEY is
-   * set, else the OPENCODE_AGY_AUTH_METHOD override, else oauth-personal). The plugin never sees a token.
+   * ACP `initialize` then `authenticate` with agy's personal OAuth login only.
    * "Already authenticated" answers are fine.
    */
   private async initializeAndAuthenticateProc(proc: AcpProcess): Promise<void> {

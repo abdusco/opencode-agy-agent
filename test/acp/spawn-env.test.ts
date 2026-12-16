@@ -5,12 +5,12 @@ const METHOD = "OPENCODE_AGY_AUTH_METHOD"
 
 describe("which sign-in method agy is started with", () => {
   test.each([
-    { name: "an explicit override", env: { [METHOD]: "agent-platform" }, method: "agent-platform" },
-    { name: "GEMINI_API_KEY alone", env: { GEMINI_API_KEY: "key-123" }, method: "gemini-api-key" },
+    { name: "an explicit override", env: { [METHOD]: "agent-platform" }, method: "oauth-personal" },
+    { name: "GEMINI_API_KEY alone", env: { GEMINI_API_KEY: "key-123" }, method: "oauth-personal" },
     {
       name: "an explicit override beside a key",
       env: { [METHOD]: "gemini-api-key", GEMINI_API_KEY: "key-123" },
-      method: "gemini-api-key",
+      method: "oauth-personal",
     },
     { name: "nothing set", env: {}, method: "oauth-personal" },
   ])("$name gives $method", ({ env, method }) => {
@@ -31,17 +31,17 @@ describe("which ambient credentials agy inherits", () => {
     {
       name: "oauth-business is a browser sign-in too, so it drops them",
       source: { [METHOD]: "oauth-business", ...ambient },
-      inherited: { [METHOD]: "oauth-business" },
+      inherited: { [METHOD]: "oauth-personal" },
     },
     {
-      name: "gemini-api-key keeps the API keys",
+      name: "gemini-api-key cannot opt into billing",
       source: { [METHOD]: "gemini-api-key", GEMINI_API_KEY: "k", GOOGLE_API_KEY: "g" },
-      inherited: { [METHOD]: "gemini-api-key", GEMINI_API_KEY: "k", GOOGLE_API_KEY: "g" },
+      inherited: { [METHOD]: "oauth-personal" },
     },
     {
-      name: "agent-platform keeps the application credentials",
-      source: { [METHOD]: "agent-platform", GOOGLE_APPLICATION_CREDENTIALS: "/creds.json" },
-      inherited: { [METHOD]: "agent-platform", GOOGLE_APPLICATION_CREDENTIALS: "/creds.json" },
+      name: "agent-platform cannot enable Vertex",
+      source: { [METHOD]: "agent-platform", GOOGLE_APPLICATION_CREDENTIALS: "/creds.json", GOOGLE_GENAI_USE_VERTEXAI: "true" },
+      inherited: { [METHOD]: "oauth-personal" },
     },
     {
       name: "win32 matches key names case-insensitively",
@@ -56,10 +56,10 @@ describe("which ambient credentials agy inherits", () => {
       inherited: { [METHOD]: "oauth-personal", ...mixedCase },
     },
     {
-      name: "win32 leaves a non-OAuth method untouched",
+      name: "win32 strips mixed-case keys even with an override",
       platform: "win32" as const,
       source: { [METHOD]: "gemini-api-key", gemini_api_key: "k" },
-      inherited: { [METHOD]: "gemini-api-key", gemini_api_key: "k" },
+      inherited: { [METHOD]: "oauth-personal" },
     },
   ])("$name", ({ source, platform, inherited }) => {
     expect(buildAgySpawnEnv(source as any, platform)).toEqual(inherited)

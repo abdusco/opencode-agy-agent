@@ -136,43 +136,30 @@ const MAX_STDERR_LINES = 200
 /** One stderr line kept for an exit message; longer ones are cut, so 200 lines stay a few hundred KB at most. */
 const MAX_STDERR_LINE_CHARS = 2_000
 
-const KNOWN_AUTH_METHODS: readonly string[] = ["oauth-personal", "oauth-business", "gemini-api-key", "agent-platform"]
-
-/**
- * Resolves which ACP auth method to use: `OPENCODE_AGY_AUTH_METHOD` when it names a known one, else
- * `gemini-api-key` when `GEMINI_API_KEY` is set, else the consumer default `oauth-personal`.
- */
-export function resolveAcpAuthMethod(env: NodeJS.ProcessEnv = process.env): AcpAuthMethodId {
-  // Case does not matter: `OAuth-Personal` means `oauth-personal`, not "unset" (which could pick an API key instead).
-  const chosen = env.OPENCODE_AGY_AUTH_METHOD?.trim().toLowerCase()
-  if (chosen && KNOWN_AUTH_METHODS.includes(chosen)) return chosen as AcpAuthMethodId
-  return env.GEMINI_API_KEY?.trim() ? "gemini-api-key" : "oauth-personal"
+/** Personal subscription only, including standalone OpenCode and inherited shell environments. */
+export function resolveAcpAuthMethod(_env: NodeJS.ProcessEnv = process.env): AcpAuthMethodId {
+  return "oauth-personal"
 }
 
 const OAUTH_COLLIDING_ENV_KEYS: readonly string[] = [
   "GEMINI_API_KEY",
   "GOOGLE_API_KEY",
   "GOOGLE_APPLICATION_CREDENTIALS",
+  "GOOGLE_GENAI_USE_VERTEXAI",
+  "OPENCODE_AGY_AUTH_METHOD",
 ]
 
-/**
- * The environment for the child process. A browser sign-in (`oauth-personal` / `oauth-business`) is scrubbed of
- * ambient `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `GOOGLE_APPLICATION_CREDENTIALS`, so a stray key never collides with
- * the login; they stay for `gemini-api-key` and `agent-platform`. Windows compares variable names case-insensitively.
- */
+/** Always strip paid credential sources before launching agy. */
 export function buildAgySpawnEnv(
   source: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): Record<string, string | undefined> {
-  const method = resolveAcpAuthMethod(source)
-  const browserSignIn = method === "oauth-personal" || method === "oauth-business"
-  if (!browserSignIn) return { ...source }
-
   const collides = (key: string) =>
     OAUTH_COLLIDING_ENV_KEYS.some((gone) =>
       platform === "win32" ? key.toLowerCase() === gone.toLowerCase() : key === gone,
     )
-  return Object.fromEntries(Object.entries(source).filter(([key]) => !collides(key)))
+  return { ...Object.fromEntries(Object.entries(source).filter(([key]) => !collides(key))),
+    OPENCODE_AGY_AUTH_METHOD: resolveAcpAuthMethod() }
 }
 
 /**
@@ -648,11 +635,6 @@ export class AcpProcess {
    */
   async authenticate(): Promise<unknown> {
     const methodId = resolveAcpAuthMethod()
-    if (methodId === "gemini-api-key" && !process.env.GEMINI_API_KEY?.trim()) {
-      throw new Error(
-        'ACP auth method "gemini-api-key" requires GEMINI_API_KEY to be set. Set GEMINI_API_KEY or choose another method via OPENCODE_AGY_AUTH_METHOD (oauth-personal | oauth-business | gemini-api-key | agent-platform).',
-      )
-    }
     try {
       return await this.request("authenticate", { methodId }, 10_000)
     } catch (err) {
