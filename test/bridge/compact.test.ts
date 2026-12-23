@@ -37,7 +37,8 @@ async function compact(reason: string, mode = "ok") {
 test("manual compaction resumes the stored session and sends only the bare command", async () => {
   const { calls, status } = await compact("manual")
   expect(calls).toEqual([["existing", [{ type: "text", text: "/compact" }]]])
-  expect(status).toContain("/compact completed via ACP")
+  expect(status).toContain("acknowledged /compact via ACP")
+  expect(status).toContain("checkpoint not verified")
 })
 
 test("automatic compaction and failed resumes never prompt or start fresh", async () => {

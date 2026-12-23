@@ -434,8 +434,10 @@ export class SessionBridgeManager {
         return fallback
       }
       if (result.stopReason !== "end_turn" || checkpoint.replied || checkpoint.used === undefined) return fallback
-      // ACP can report the summary request's input size here, not the next turn's context.
-      return `Antigravity /compact completed via ACP in ${((Date.now() - started) / 1000).toFixed(1)}s.`
+      // This only rules out agy treating /compact as chat; ACP names no checkpoint, so none is claimed. The usage seen
+      // here is the summary request's input size, not the next turn's context.
+      const seconds = ((Date.now() - started) / 1000).toFixed(1)
+      return `Antigravity acknowledged /compact via ACP in ${seconds}s (checkpoint not verified).`
     } catch {
       return fallback
     } finally {
