@@ -95,7 +95,7 @@ plugin leaves it to you.
   `external_directory` for folders outside the project, and each prompt on its tool's row
   ([D20](./docs/DECISIONS.md#d20-agys-permission-requests-are-asked-as-opencodes-own-tools-ask)).
 - Plan agent, steering, forks, references, titles, compaction, and context kept across provider switches
-  ([D7](./docs/DECISIONS.md#d7-agy-keeps-its-own-context), [D8](./docs/DECISIONS.md#d8-compaction-and-titles-are-answered-locally),
+  ([D7](./docs/DECISIONS.md#d7-agy-keeps-its-own-context), [D8](./docs/DECISIONS.md#d8-manual-compaction-over-acp-titles-from-agy),
   [D9](./docs/DECISIONS.md#d9-opencode-features-map-to-acp-capabilities-agy-advertises), [D16](./docs/DECISIONS.md#d16-steering-follows-opencodes-step-boundaries)).
 - OpenCode's tools, reachable by `agy` through the `oc` MCP relay ([D6](./docs/DECISIONS.md#d6-code-mode-is-always-on)).
 - Background results, delivered with your next message ([D17](./docs/DECISIONS.md#d17-background-results-reach-agy-with-the-persons-next-message)).

@@ -16,7 +16,7 @@ Decision numbers (D1 to D22) are cited in code comments and tests, so a number i
 | D5 | [A human must be driving (R10)](#d5-a-human-must-be-driving-r10) | Account safety |
 | D6 | [Code Mode is always on](#d6-code-mode-is-always-on) | Tools |
 | D7 | [agy keeps its own context](#d7-agy-keeps-its-own-context) | Sessions |
-| D8 | [Compaction and titles are answered locally](#d8-compaction-and-titles-are-answered-locally) | Sessions |
+| D8 | [Manual compaction over ACP, titles from agy](#d8-manual-compaction-over-acp-titles-from-agy) | Sessions |
 | D9 | [OpenCode features map to ACP capabilities agy advertises](#d9-opencode-features-map-to-acp-capabilities-agy-advertises) | Sessions |
 | D10 | [Models refresh on their own, but never wastefully](#d10-models-refresh-on-their-own-but-never-wastefully) | Models |
 | D11 | [The status file stays](#d11-the-status-file-stays) | Scope and interfaces |
@@ -160,12 +160,14 @@ costs usage.
 
 ---
 
-## D8. Compaction and titles are answered locally
+## D8. Manual compaction over ACP, titles from agy
 
-**Decision.** The `compaction` hook returns a local plain-text summary, so OpenCode makes no model request for it. The
-models declare no compaction type: OpenCode 2.4.5 rejects `native` compaction for AI SDK providers when it resolves the
-model (`Provider compaction is not supported`), which failed every request. OpenCode's default (summary) compaction is
-used, and the hook answers it locally.
+**Decision.** When OpenCode records a running manual compaction, send bare `/compact` to the existing
+Antigravity session and wait for the response. Keep a local transcript for recovery. OpenCode's automatic
+compaction remains local: the `compaction` hook returns a local plain-text summary, so OpenCode makes no model request
+for it. The models declare no compaction type: OpenCode 2.4.5 rejects `native` compaction for AI SDK providers when it
+resolves the model (`Provider compaction is not supported`), which failed every request. Antigravity continues
+managing its own automatic checkpoints.
 
 For a conversation that runs on `agy` (OpenCode's session model is an Antigravity model; without one, the title model
 is), the `title` hook answers OpenCode's title request with the title `agy` generated on its own (F31), waiting up to
@@ -178,7 +180,12 @@ conversation itself: `agy`'s title only ever reaches OpenCode as the answer to i
 option turns off, so asking another model for a second one is waste. OpenCode owns titles for every provider: it asks
 once, at the first prompt of an untitled conversation, and drops the answer if the conversation was renamed meanwhile, so
 renames stick, and a conversation that later switches models (or comes back to `agy` with a fresh `agy` session, whose
-new title arrives too) keeps the title it has.
+new title arrives too) keeps the title it has. Manual `/compact` is the one exception to R6: the person asked for it,
+and it may spend quota.
+
+**Verification.** The first line of the OpenCode summary reports elapsed time or a local-only fallback.
+In agy 1.6.1 the command returns `end_turn` with a usage update and no assistant reply. ACP does not
+return a checkpoint ID or reliable post-compaction token count. Check usage on the next ordinary turn.
 
 ---
 

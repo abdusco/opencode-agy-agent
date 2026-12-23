@@ -100,6 +100,7 @@ export interface BridgeSession {
    * the same live proc. Never rejects; cleared on settle.
    */
   settlingPrompt?: Promise<void>
+  checkpoint?: { replied: boolean; used?: number }
   /** Foreground reservations held by live doStream turns (excluded from idle LRU). */
   foregroundCount?: number
   lastContextUsed?: number

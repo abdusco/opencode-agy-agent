@@ -113,7 +113,11 @@ export class SessionStarter {
       }
       const live = liveSession(session)
       if (!live) break
-      if (session.acpToolsSignature === undefined || session.acpToolsSignature === acpToolsSignatureFor(session))
+      if (
+        session.checkpoint ||
+        session.acpToolsSignature === undefined ||
+        session.acpToolsSignature === acpToolsSignatureFor(session)
+      )
         return live
       const refreshed = await this.refreshSessionTools(session, live.proc, live.acpSessionId)
       if (refreshed) return refreshed
@@ -393,6 +397,7 @@ export class SessionStarter {
     }
     if (this.deps.isDisposed()) throw new PluginDisposedError()
     if (res?.sessionId) return { res, fresh: false }
+    if (session.checkpoint) throw new Error("Cannot resume the conversation for compaction")
     if (!storedId) {
       const forked = await this.forkFromParent(session, proc, mcpServers, additionalDirectories)
       throwIfStale()

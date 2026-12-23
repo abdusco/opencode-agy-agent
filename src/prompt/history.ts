@@ -37,9 +37,7 @@ const CATCH_UP_HEADER =
   "Conversation since your last reply, while another model answered (plain text only; not a new request; native " +
   "tool/reasoning state is not replayed):"
 
-export const LOCAL_COMPACTION_HEADER =
-  "Antigravity keeps this conversation's full context itself, so no model was asked to summarize it. Below is a " +
-  "plain-text record of the most recent exchanges, kept by OpenCode as a fallback."
+export const LOCAL_COMPACTION_HEADER = "OpenCode fallback: a plain-text record of the most recent exchanges."
 
 /** Appended when a single over-budget history line must be cut to fit. */
 const HANDOFF_TRUNCATION_MARKER = "\n... [truncated]"

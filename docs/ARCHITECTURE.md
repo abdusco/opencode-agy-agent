@@ -108,7 +108,7 @@ for OpenCode's results, which arrive as the next request and reattach it (`conti
   arrive. The agy session id is kept, so the next turn resumes; so is the tool snapshot. Tool-set fingerprints are
   kept as hashes, never as the joined schemas.
 - **Events**: Esc and failures cancel the turn and keep the session; deletion closes everything and forgets the id;
-  compaction is answered locally and keeps the session; a fork through the latest message is mirrored with
+  manual compaction sends `/compact` to the same ACP session; a fork through the latest message is mirrored with
   `session/fork` on the child's first turn; a revert sets agy's session aside (the process stays) and a move replaces
   the process too (`realignSession`), so the next message starts fresh with the remaining history as text.
 - **Cleanup**: plugin cleanup (also on a manual reload) disposes every process and closes the relay socket, including

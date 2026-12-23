@@ -380,14 +380,58 @@ export class SessionBridgeManager {
     return this.run(this.ctx.session.context({ sessionID: openCodeSessionID(sessionID) }))
   }
 
-  /**
-   * Which user-role messages of a conversation a person wrote (or are background results), by text, as the handoff
-   * uses it. When OpenCode's stored conversation cannot be read, none counts: OpenCode's own messages must never be
-   * passed off as the person's (R5, R10).
-   */
-  async conversationFilter(sessionID: string): Promise<(text: string) => boolean> {
+  async compact(sessionID: string, signal: AbortSignal) {
     const stored = await this.readStoredMessages(sessionID).catch(() => undefined)
-    return conversationOf(stored) ?? (() => false)
+    const isConversation = conversationOf(stored) ?? (() => false)
+    const request = stored?.findLast((m) => m.type === "compaction")
+    if (request?.status !== "running") {
+      return { isConversation, status: "OpenCode only: could not verify a manual compaction request." }
+    }
+    if (request.reason !== "manual") {
+      return { isConversation, status: "OpenCode only: Antigravity manages its own automatic checkpoints." }
+    }
+    const status = await this.checkpoint(sessionID, signal)
+    return { isConversation, status }
+  }
+
+  private async checkpoint(sessionID: string, signal: AbortSignal): Promise<string> {
+    const fallback = "OpenCode only: Antigravity checkpoint unconfirmed."
+    if (!(await this.hasAgySession(sessionID)) || this.disposed || this.access.current()) return fallback
+    const session = this.getOrCreateSession(sessionID)
+    if (session.activeTurn || session.foregroundCount || session.settlingPrompt || session.pendingFreshHandoff) {
+      return `${fallback} Session busy or awaiting handoff.`
+    }
+    const checkpoint: NonNullable<BridgeSession["checkpoint"]> = { replied: false }
+    session.checkpoint = checkpoint
+    session.foregroundCount = 1
+    try {
+      const { proc, acpSessionId, freshSession } = await this.ensureAcpSession(session)
+      if (freshSession || signal.aborted || session.activeTurn || session.proc !== proc) return fallback
+      const started = Date.now()
+      // Ignore usage and replayed messages emitted by session/resume.
+      checkpoint.used = undefined
+      checkpoint.replied = false
+      const cancel = () => proc.notifyCancel(acpSessionId)
+      signal.addEventListener("abort", cancel, { once: true })
+      try {
+        const result = await proc.prompt(acpSessionId, [{ type: "text", text: "/compact" }], { timeoutMs: 180_000 })
+        if (signal.aborted || result.stopReason !== "end_turn" || checkpoint.replied || checkpoint.used === undefined) {
+          return fallback
+        }
+        // ACP can report the summary request's input size here, not the next turn's context.
+        return `Antigravity /compact completed via ACP in ${((Date.now() - started) / 1000).toFixed(1)}s.`
+      } catch {
+        cancel()
+        return fallback
+      } finally {
+        signal.removeEventListener("abort", cancel)
+      }
+    } catch {
+      return fallback
+    } finally {
+      session.checkpoint = undefined
+      session.foregroundCount = 0
+    }
   }
 
   /** The conversation as OpenCode stored it (message types, metadata); undefined when it cannot be read. */
@@ -778,6 +822,12 @@ export class SessionBridgeManager {
 
   /** ACP `session/update` dispatch (see turn-events.ts). */
   private handleAcpUpdate(session: BridgeSession, update: AcpSessionUpdate): void {
+    if (session.checkpoint) {
+      if (update.sessionUpdate === "usage_update") session.checkpoint.used = update.used
+      if (update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "agent_thought_chunk") {
+        session.checkpoint.replied = true
+      }
+    }
     this.turnEvents.handleAcpUpdate(session, update)
   }
 
@@ -1097,6 +1147,7 @@ export class SessionBridgeManager {
     options: LanguageModelV3CallOptions,
     stored: StoredMessages | undefined,
   ): Promise<ReadableStream<LanguageModelV3StreamPart>> {
+    if (session.checkpoint) throw new Error("Antigravity is compacting this conversation. Retry when it finishes.")
     await this.awaitSettlingPrompt(session)
     // The settling prompt may have hit an access-level failure while we waited.
     const postSettleBlock = this.access.current()

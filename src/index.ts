@@ -1,5 +1,5 @@
 // Purpose: registers the Antigravity provider with OpenCode and wires its hooks to the bridge.
-// Never: spawns agy itself, spends an agy turn on housekeeping (titles, compaction), or approves a permission.
+// Never: spawns agy itself, spends an agy turn on automatic housekeeping, or approves a permission.
 // Invariants: every path to agy goes through the bridge; an official provider under the same id wins and this plugin
 // steps aside; the model catalogue is refreshed lazily, so nothing starts agy for people who do not use it.
 import { Plugin } from "@opencode/plugin/effect"
@@ -122,7 +122,7 @@ export function buildModelEntries(
         antigravityBridgeGeneration: bridgeGeneration,
         // No `compaction` setting on purpose: OpenCode rejects `native` compaction for AI SDK providers when it
         // resolves the model, which fails every request. Compaction keeps OpenCode's default and is answered by the
-        // local `compaction` hook below, so it never costs an agy turn.
+        // `compaction` hook below.
       },
       capabilities: {
         tools: true,
@@ -343,20 +343,19 @@ export default Plugin.define({
         }),
       )
 
-      // Compaction is answered locally: agy keeps the conversation's full context and manages its own window, so a
-      // model summary would spend quota on housekeeping and, with a reset, lose context. OpenCode records the result
-      // like any compaction and makes no model request. Unscoped on purpose: OpenCode may route compaction to a
-      // separate compaction model, and any conversation agy holds is answered locally whichever model would run it
-      // (another model also cannot read agy's provider-executed tool history).
+      // OpenCode can route compaction to a separate model. Keep a local handoff in either case;
+      // only an explicit manual request can also checkpoint the existing ACP conversation.
       yield* ctx.session.hook("compaction", (input) =>
-        Effect.promise(async () => {
+        Effect.promise(async (signal) => {
           if (input.result) return
           const agyConversation =
             input.model.providerID === ACP_PROVIDER_ID ||
             (await bridge.hasAgySession(input.sessionID).catch(() => false))
           if (!agyConversation) return
-          const isConversation = await bridge.conversationFilter(input.sessionID)
-          input.result = { summary: localCompactionSummary(input.messages, undefined, isConversation) }
+          const { isConversation, status } = await bridge.compact(input.sessionID, signal)
+          input.result = {
+            summary: `${status}\n\n${localCompactionSummary(input.messages, undefined, isConversation)}`,
+          }
         }),
       )
 
