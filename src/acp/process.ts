@@ -8,6 +8,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { StringDecoder } from "node:string_decoder"
+import { AGY_CLI_DIR_NAME, agySettingsPath, ensureStrictAgySettings } from "./agy-settings.js"
 import type {
   AcpAuthMethodId,
   AcpConfigResult,
@@ -53,8 +54,10 @@ export const CLIENT_VERSION = "0.1.0"
 /**
  * Oldest `agy acp` this provider is known to work against. Older binaries fail in ways that look like bugs here
  * (`session/resume` missing, different usage and thought reporting), so they are refused with "run `agy update`".
+ * 1.6.1 is the oldest seen to honour `--cli_dir_name` (F36); one that rejects the flag exits with its usage text
+ * before `initialize`, so this check never runs for it.
  */
-const MINIMUM_AGY_VERSION = "1.5.25"
+const MINIMUM_AGY_VERSION = "1.6.1"
 
 /** Whether `version` is at least `minimum`, segment by segment. An unreadable version is never enough. */
 export function versionAtLeast(version: string, minimum: string): boolean {
@@ -171,8 +174,9 @@ export function buildAgySpawnEnv(
  * Its subagents are billed the same way, so there is no safe place for the flag.
  */
 export function buildAcpArgs(): string[] {
-  // Extra workspace roots travel per session as ACP `additionalDirectories`, not as spawn flags.
-  return ["acp", "--stdio", "--process-per-session"]
+  // Extra workspace roots travel per session as ACP `additionalDirectories`, not as spawn flags. `--cli_dir_name`
+  // points agy at the plugin's own settings file (Tool Permission `strict`, see agy-settings.ts).
+  return ["acp", "--stdio", "--process-per-session", `--cli_dir_name=${AGY_CLI_DIR_NAME}`]
 }
 
 /** Parameters shared by session/new, session/resume and session/fork. */
@@ -214,6 +218,11 @@ export class AcpProcess {
   constructor(private readonly options: AcpProcessOptions) {
     const binaryPath = options.binaryPath ?? resolveAgyBinary()
     this.binaryPath = binaryPath
+    // Before every start, so a deleted or edited file is put back. agy without it falls back to its defaults, which do
+    // not ask for everything; the after-the-fact notice stays as the backstop then.
+    if (ensureStrictAgySettings() === false) {
+      options.onLog?.("warn", "opencode-agy-agent: could not write agy settings", { path: agySettingsPath() })
+    }
     this.child = spawn(binaryPath, buildAcpArgs(), {
       cwd: options.cwd,
       stdio: ["pipe", "pipe", "pipe"],

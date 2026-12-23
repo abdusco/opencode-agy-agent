@@ -24,9 +24,9 @@ Import direction is enforced by `test/architecture.test.ts`: `acp/` imports noth
 | `src/status-file.ts` | Display-only status file for local companion plugins (format `v: 1`). |
 | `src/mcp-relay.ts` | The `oc` MCP server on 127.0.0.1 that serves OpenCode's tools to `agy` (Code Mode), repairing the two tool-schema shapes Gemini refuses (an `enum` with `""`, an array without usable `items`). |
 | `src/acp/protocol.ts` | ACP message types used by the plugin; untrusted results are checked to be objects once, here. |
-| `src/acp/process.ts` | `AcpProcess`: spawning `agy acp --stdio --process-per-session`, JSON-RPC, binary lookup, version gate, environment scrubbing, capabilities (`fork`, `additionalDirectories`). |
+| `src/acp/process.ts` | `AcpProcess`: spawning `agy acp --stdio --process-per-session --cli_dir_name=opencode-agy-agent`, JSON-RPC, binary lookup, version gate, environment scrubbing, capabilities (`fork`, `additionalDirectories`). |
 | `src/acp/catalog.ts` | Model catalogue: discovery probe, fallback list, `thought_level` variants, default limits. Per-model metadata (limits, rates, family, release date) is read in `src/index.ts`'s provider transform from the maker's own OpenCode definition. |
-| `src/acp/agy-settings.ts` | Read-only lookup of agy's Tool Permission in its settings file (ACP does not report it); unknown on any failure. |
+| `src/acp/agy-settings.ts` | The plugin's own agy settings file (`--cli_dir_name`), kept at Tool Permission `strict` before every start; never the person's own file. |
 | `src/bridge/registry.ts` | `SessionBridgeManager`: one agy session per OpenCode session; wires the modules below together; the turn pipeline (`streamTurn`). |
 | `src/bridge/session.ts` | `BridgeSession` and its shapes, the session end/change events, `liveSession`, `forgetAgySession`. |
 | `src/bridge/native-tools.ts` | agy's own tool calls (read, edit, shell...) as provider-executed OpenCode tool parts; flags guarded calls agy ran without asking. |

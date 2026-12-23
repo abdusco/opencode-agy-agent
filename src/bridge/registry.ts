@@ -6,7 +6,6 @@ import type {
 } from "@ai-sdk/provider"
 import type { Plugin } from "@opencode/plugin/effect"
 import { Effect, type Schema } from "effect"
-import { readAgyToolPermission } from "../acp/agy-settings.js"
 import { discoverAcpModels, resolveAcpModelTarget } from "../acp/catalog.js"
 import { AcpProcess, type AcpProcessOptions, AgyNotFoundError } from "../acp/process.js"
 import type {
@@ -73,7 +72,6 @@ import {
   pluginDisposedStream,
   SIGNED_OUT_MESSAGE,
   STEER_UNCONFIRMED_NOTE,
-  toolPermissionNotice,
 } from "./messages.js"
 import { modeForAgent, type PermissionSource } from "./permissions.js"
 import { MAX_IDLE_PROC_MS, ProcessPool } from "./process-pool.js"
@@ -121,16 +119,8 @@ const TOOL_ROW_FAILSAFE_MS = 2_000
 /** How long OpenCode's compaction waits for agy's `/compact`; agy may keep working after it, as a settling prompt. */
 const CHECKPOINT_TIMEOUT_MS = 180_000
 
-/** agy's Tool Permission, read once per OpenCode service process (`value` undefined: could not be known). */
-let toolPermissionCheck: { readonly value: string | undefined } | undefined
-
-/** The up-front Tool Permission note is said at most once per service process. */
-let toolPermissionNoticeShown = false
-
 export function resetSharedCatalogForTests(): void {
   resetCatalogStateForTests()
-  toolPermissionCheck = undefined
-  toolPermissionNoticeShown = false
 }
 
 export class SessionBridgeManager {
@@ -176,8 +166,6 @@ export class SessionBridgeManager {
       readonly discoverModels?: (cwd: string) => Promise<readonly AcpDiscoveredModel[]>
       /** Injectable proc factory for tests; defaults to real `AcpProcess`. */
       readonly createProc?: (options: AcpProcessOptions) => AcpProcess
-      /** Reads agy's Tool Permission setting; injectable for tests. Defaults to agy's settings file, read-only. */
-      readonly readToolPermission?: () => string | undefined
       /** How long a process stays with nothing to do before it is released; tests shorten it. */
       readonly idleReleaseMs?: number
     },
@@ -224,11 +212,6 @@ export class SessionBridgeManager {
       },
     })
     this.createProcFn = options?.createProc ?? ((opts) => new AcpProcess(opts))
-    if (!toolPermissionCheck) {
-      // Once per service process, at startup: a local file read, no agy process and no request.
-      toolPermissionCheck = { value: (options?.readToolPermission ?? (() => readAgyToolPermission()))() }
-      this.log("opencode-agy-agent: agy Tool Permission", { toolPermission: toolPermissionCheck.value ?? "unknown" })
-    }
     this.mcpRelay = new McpRelayServer({
       getTools: (sessionID) => {
         const session = this.sessions.get(sessionID)
@@ -976,28 +959,15 @@ export class SessionBridgeManager {
   }
 
   /**
-   * Says before agy does anything, once per service process, when agy's Tool Permission (read once at startup) is not
-   * `strict`. Saying it here also stands in for the after-the-fact notice, so nobody is told twice. Says nothing when
-   * the setting could not be read.
-   */
-  private noteToolPermissionUpFront(turn: Turn): void {
-    const value = toolPermissionCheck?.value
-    if (toolPermissionNoticeShown || value === undefined || value === "strict") return
-    toolPermissionNoticeShown = true
-    this.unaskedNoticeShown = true
-    emitTextBlock(turn, `${toolPermissionNotice(value)}\n\n`, true)
-  }
-
-  /**
-   * agy changed a file or ran a command without asking: its own Tool Permission setting approved it, so OpenCode's
-   * permissions were never consulted. Said once per plugin process, at the end of the turn, so it is noticed but not
-   * repeated. The plugin cannot change agy's settings over ACP; the person can.
+   * agy changed a file or ran a command without asking, so OpenCode's permissions were never consulted. The plugin's
+   * own agy settings (Tool Permission `strict`, agy-settings.ts) should prevent it; this is the backstop for when that
+   * file could not be written or agy stops honouring it. Said once per plugin process, at the end of the turn.
    */
   private noteUnaskedAction(session: BridgeSession, turn: Turn): void {
     if (this.unaskedNoticeShown) return
     this.unaskedNoticeShown = true
     turn.needsNotice = true
-    this.diag(session, "agy ran a command or edit without asking OpenCode (agy Tool Permission is not strict)")
+    this.diag(session, "agy ran a command or edit without asking OpenCode (its Tool Permission is not strict)")
   }
 
   /**
@@ -1212,7 +1182,6 @@ export class SessionBridgeManager {
     return this.createBoundStream(session, turn, options.abortSignal, () => {
       // Cancelled between setup and dispatch: send nothing and keep the handoff armed.
       if (options.abortSignal?.aborted) return
-      this.noteToolPermissionUpFront(turn)
       session.pendingFreshHandoff = undefined
       advancePrompt(turn, { type: "dispatch" })
       this.sendPrompt(session, turn, proc, acpSessionId, promptBlocks, modelID)

@@ -1,38 +1,53 @@
 /**
- * Reads agy's own Tool Permission setting, read-only, so the plugin can say up front when agy may act without asking
- * OpenCode. ACP does not report this setting, so agy's settings file is the only source.
+ * The plugin's own agy settings file, so OpenCode's permissions decide every edit and command (F36).
  *
- * The file is agy's internal format: every failure (missing file, unreadable, unexpected shape) returns undefined and
- * the caller says nothing, leaving the after-the-fact notice as the backstop. Never writes: changing the setting would
- * also change how agy behaves when used on its own.
+ * `agy acp --cli_dir_name=<name>` reads its CLI settings from `~/.gemini/antigravity-cli/<name>/settings.json` instead
+ * of the person's own file; conversations and sign-in stay where they are. The plugin keeps `toolPermission: "strict"`
+ * in that file and never touches the person's own settings, so `agy` used on its own behaves as they set it.
  */
 
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-/** agy's default when `toolPermission` is absent (agy 1.5.25 logs `toolPermission=request` for such a file). */
-const AGY_DEFAULT_TOOL_PERMISSION = "request"
+/** The settings subdirectory `agy acp` is started with (`--cli_dir_name`). */
+export const AGY_CLI_DIR_NAME = "opencode-agy-agent"
 
-/** Where agy 1.5.25 keeps its CLI settings: `agy acp` runs with `--gemini_dir=.gemini --app_data_dir=antigravity-cli`. */
+/** agy's Tool Permission value under which it asks before every edit and command. */
+const STRICT = "strict"
+
+/** The plugin's settings file: `~/.gemini/antigravity-cli/opencode-agy-agent/settings.json`. */
 export function agySettingsPath(home: string = os.homedir()): string {
-  return path.join(home, ".gemini", "antigravity-cli", "settings.json")
+  return path.join(home, ".gemini", "antigravity-cli", AGY_CLI_DIR_NAME, "settings.json")
 }
 
 /**
- * agy's Tool Permission value (`strict`, `request`, ...), the default when the key is absent, or undefined when it
- * cannot be known. Under a test runner the real file is never read unless a path is given.
+ * Makes sure the plugin's settings file sets Tool Permission to `strict`. Other keys in it (the person's or agy's own)
+ * are kept; a file that is not a JSON object is replaced. Writes only when something changes, through a temp file and a
+ * rename so a concurrent reader never sees half a file.
+ *
+ * Returns whether the file now says `strict`. Under a test runner the real file is never touched unless a path is
+ * given, and the result is `undefined`.
  */
-export function readAgyToolPermission(file?: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function ensureStrictAgySettings(file?: string, env: NodeJS.ProcessEnv = process.env): boolean | undefined {
   if (file === undefined && env.NODE_ENV === "test") return undefined
-  let parsed: unknown
+  const target = file ?? agySettingsPath()
+  let settings: Record<string, unknown> = {}
   try {
-    parsed = JSON.parse(fs.readFileSync(file ?? agySettingsPath(), "utf8"))
+    const parsed: unknown = JSON.parse(fs.readFileSync(target, "utf8"))
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) settings = parsed as Record<string, unknown>
+  } catch {}
+  if (settings.toolPermission === STRICT) return true
+  const temp = `${target}.${process.pid}.tmp`
+  try {
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(temp, `${JSON.stringify({ ...settings, toolPermission: STRICT }, null, 2)}\n`)
+    fs.renameSync(temp, target)
+    return true
   } catch {
-    return undefined
+    try {
+      fs.rmSync(temp, { force: true })
+    } catch {}
+    return false
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined
-  const value = (parsed as Record<string, unknown>).toolPermission
-  if (value === undefined) return AGY_DEFAULT_TOOL_PERMISSION
-  return typeof value === "string" && value.length > 0 ? value : undefined
 }

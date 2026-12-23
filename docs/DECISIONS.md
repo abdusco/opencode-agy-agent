@@ -76,15 +76,18 @@ decided by `ctx.permission.assert` with a `save` list; `agy` only receives `allo
 `grep`, `webfetch`; other kinds stay `antigravity.<kind>`), so one set of rules governs OpenCode's tools and `agy`'s.
 
 `agy` only sends a request when its own Tool Permission setting leaves the action open, and ACP offers no way to change
-that setting, so the README tells people to set it to `strict`. The plugin reads the setting once at service start
-(read-only, from `agy`'s `settings.json`) and opens the first Antigravity turn with a one-time note when it is not
-`strict`; when it cannot be read, a note follows the first action `agy` took without asking. Mode changes `agy` reports
+that setting. So the plugin starts `agy acp --cli_dir_name=opencode-agy-agent`, which reads settings from the plugin's
+own `opencode-agy-agent/settings.json` instead of the person's (F36), and keeps `toolPermission: "strict"` in that file
+before every start, other keys kept. The person's own settings are never read or written. When the file cannot be
+written, a note follows the first action `agy` took without asking. Mode changes `agy` reports
 on its own (`current_mode_update`, or `mode` in `config_option_update`) make the next turn set the mode again.
 
 **Why.** OpenCode's rules stay the single source of truth; "always allow" is stored where the person can see and revoke
 it.
 
-**Cost.** Out of the box, `agy`'s edits and commands ask unless the person's rules allow them. A refused switch into
+**Cost.** Out of the box, `agy`'s edits and commands ask unless the person's rules allow them. The person's own `agy`
+settings (saved permissions, trusted workspaces) do not apply to the plugin's `agy`, and its ACP logs move to the
+plugin's settings folder. `--cli_dir_name` is listed in `agy acp --help` but documented nowhere else. A refused switch into
 `plan` fails the turn; a refused switch to `default` is tolerated (`agy` without the option still works).
 
 ---

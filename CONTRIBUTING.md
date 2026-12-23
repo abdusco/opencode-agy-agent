@@ -61,7 +61,7 @@ These protect users' Google accounts. Most are pinned by `test/tos.test.ts`, `te
 | **R1** | Never read, copy, log or relay OAuth tokens or anything in agy's credential store. agy owns its login. |
 | **R2** | Never call Google endpoints. The only network listener is the relay on 127.0.0.1. |
 | **R3** | Identify honestly: `clientInfo.name` is `opencode-agy-agent`. |
-| **R4** | Spawn the stock `agy` with documented flags only: `acp --stdio --process-per-session`. |
+| **R4** | Spawn the stock `agy` with documented flags only: `acp --stdio --process-per-session --cli_dir_name=opencode-agy-agent` (all listed in `agy acp --help`). |
 | **R5** | Never override agy's system instructions (no `systemPrompt`); send only the latest message or the plain-text handoff, never OpenCode's system prompt or tool schemas. |
 | **R6** | Never spend an agy turn on housekeeping (titles, compaction). |
 | **R7** | Refuse subagent calls that would start another Antigravity model from inside agy. |

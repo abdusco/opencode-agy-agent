@@ -27,8 +27,8 @@ prompts, forms, forks and compaction work as they do with any other provider.
 ## Quick start
 
 ```bash
-agy update                               # agy 1.5.25 or later
-agy                                      # sign in once, then run /config and set Tool Permission to strict
+agy update                               # agy 1.6.1 or later
+agy                                      # sign in once
 opencode plugin add opencode-agy-agent   # or: opencode plugin add /path/to/a/checkout
 opencode service restart
 ```
@@ -40,21 +40,25 @@ Then pick a model under **Antigravity** in OpenCode's model picker.
 | Requirement | Details |
 |---|---|
 | **OpenCode 2.4.5 or later** | Questions and the "try again" prompt use OpenCode forms, added in 2.4.5. |
-| **Antigravity CLI (`agy`) 1.5.25 or later** | Check with `agy --version`; update with `agy update`. If OpenCode cannot find `agy` on its `PATH`, set `AGY_BIN=/path/to/agy`. |
+| **Antigravity CLI (`agy`) 1.6.1 or later** | Check with `agy --version`; update with `agy update`. If OpenCode cannot find `agy` on its `PATH`, set `AGY_BIN=/path/to/agy`. |
 | **Signed in to `agy` once** | In a terminal, run `agy` (or `agy acp --login` over SSH or without a browser). The plugin reuses that login and never sees it. |
-| **Tool Permission set to `strict`** | Run `agy`, type `/config`, set Tool Permission to `strict`. This makes OpenCode's permissions decide every edit and command. Without it, `agy` runs whatever its own setting allows without asking OpenCode. It also makes `agy` ask more when you use it on its own. |
 
 ### The plugin checks these for you
 
 An `agy` that is missing, too old or signed out gets a message in the conversation saying what to run.
 
-For Tool Permission, the plugin reads `agy`'s setting once at service start (read-only, from
-`~/.gemini/antigravity-cli/settings.json`). If it is not `strict`, the first Antigravity turn opens with a one-time
-note. If the setting cannot be read, the note comes instead at the end of the first turn in which `agy` changes a file
-or runs a command without asking OpenCode.
+### Tool Permission is `strict` for the plugin only
 
-The plugin never changes `agy`'s settings itself: ACP offers no way to, and the settings file sits next to `agy`'s
-login data.
+The plugin starts `agy acp` with `--cli_dir_name=opencode-agy-agent`, so `agy` reads its settings from
+`~/.gemini/antigravity-cli/opencode-agy-agent/settings.json` instead of your own `settings.json`. Before each start the
+plugin makes sure that file says `"toolPermission": "strict"` (other keys in it are kept), so OpenCode's permissions
+decide every edit and command. Your own `agy` settings are never read or changed, and `agy` used on its own keeps
+whatever Tool Permission you set in `/config`. Conversations and your login stay where they are; `agy`'s ACP logs go
+to that subfolder.
+
+The other keys of your own settings (saved `permissions`, `trustedWorkspaces`, ...) do not apply to the plugin's `agy`.
+OpenCode's `permission` rules take their place. If the file cannot be written, a note follows the first action `agy`
+takes without asking OpenCode.
 
 ### Recommended: block `agy`'s timers
 
@@ -113,7 +117,6 @@ To keep a person driving and your account safe:
 - `agy` runs only in `default` and `plan` mode. `accept-edits` and `auto` would bypass OpenCode's rules.
 - No UI of its own: no GUI, status pill or custom slash commands, and `agy`'s own slash commands are not used
   ([D2](./docs/DECISIONS.md#d2-no-ui-of-its-own)).
-- `agy`'s Tool Permission must be `strict` (see [Requirements](#requirements)), because ACP cannot change it.
 
 ### Not available
 

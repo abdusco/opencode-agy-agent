@@ -21,7 +21,7 @@ When `agy` asks before an action, the plugin asks OpenCode with OpenCode's own a
 
 Your `permission` rules and saved approvals therefore apply to `agy` exactly as to OpenCode's own tools. `agy` only ever
 gets a one-time decision and never runs in an auto-approve mode. This covers only what `agy` asks about, which is why
-Tool Permission must be `strict`.
+the plugin starts `agy` with its own settings file that sets Tool Permission to `strict` (see the README).
 
 When `agy` asks to edit or write a file, the request shows the change before you decide: as a diff in the TUI, and as
 the path with the old and new text in the desktop app. If the change cannot be worked out exactly (the text it replaces

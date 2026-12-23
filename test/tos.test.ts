@@ -66,8 +66,8 @@ describe("R3: an honest ACP client identity", () => {
 })
 
 describe("R4: the stock agy, with documented flags only", () => {
-  test("argv is exactly `acp --stdio --process-per-session`", () => {
-    expect(buildAcpArgs()).toEqual(["acp", "--stdio", "--process-per-session"])
+  test("argv is exactly `acp --stdio --process-per-session --cli_dir_name=opencode-agy-agent`", () => {
+    expect(buildAcpArgs()).toEqual(["acp", "--stdio", "--process-per-session", "--cli_dir_name=opencode-agy-agent"])
   })
 })
 

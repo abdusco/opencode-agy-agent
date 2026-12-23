@@ -11,11 +11,6 @@ export const TURN_END_MESSAGES = {
   failed: "Session execution failed",
 } as const
 
-export const toolPermissionNotice = (value: string): string =>
-  `Note: agy's Tool Permission is \`${value}\`, so Antigravity may change files or run commands without asking ` +
-  "OpenCode. To have OpenCode's permissions decide everything, run `agy`, open `/config` and set Tool Permission to " +
-  "`strict`."
-
 /** OpenCode woke the session for finished background work: agy gets the result with the person's next message. */
 export const BACKGROUND_RESULT_HELD =
   "Background work Antigravity started has finished. Antigravity will see its result with your next message."
@@ -34,9 +29,9 @@ export const STOP_REASON_NOTES: Readonly<Record<string, string>> = {
 }
 
 export const UNASKED_ACTION_NOTICE =
-  "Note: Antigravity ran a command or changed a file without asking OpenCode, because agy's own Tool Permission " +
-  "setting allowed it. To have OpenCode's permissions decide everything, run `agy`, open `/config` and set Tool " +
-  "Permission to `strict`."
+  "Note: Antigravity ran a command or changed a file without asking OpenCode. The plugin starts agy with Tool " +
+  "Permission `strict` from its own `opencode-agy-agent/settings.json`, next to agy's own settings file; check that " +
+  "it exists and says `strict`, and see OpenCode's log."
 
 export function pluginDisposedStream(): ReadableStream<LanguageModelV3StreamPart> {
   return createImmediateTextStream(

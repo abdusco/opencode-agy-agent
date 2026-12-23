@@ -71,20 +71,20 @@ describe("Spawn argv (quota-rate invariant)", () => {
   })
 
   test("builds exactly the documented ACP argv", () => {
-    expect(buildAcpArgs()).toEqual(["acp", "--stdio", "--process-per-session"])
+    expect(buildAcpArgs()).toEqual(["acp", "--stdio", "--process-per-session", "--cli_dir_name=opencode-agy-agent"])
   })
 })
 
 describe("agy version gate", () => {
   test("accepts versions at or above the minimum", () => {
-    expect(agyVersionError("1.5.25")).toBeUndefined()
-    expect(agyVersionError("1.5.26")).toBeUndefined()
-    expect(agyVersionError("1.6.0")).toBeUndefined()
+    expect(agyVersionError("1.6.1")).toBeUndefined()
+    expect(agyVersionError("1.6.2")).toBeUndefined()
+    expect(agyVersionError("1.7.0")).toBeUndefined()
     expect(agyVersionError("2.0.0")).toBeUndefined()
   })
 
   test("rejects older versions with an actionable message", () => {
-    for (const old of ["1.5.24", "1.5.17", "1.5.9", "1.4.99", "0.9.0"]) {
+    for (const old of ["1.6.0", "1.5.25", "1.5.9", "1.4.99", "0.9.0"]) {
       const err = agyVersionError(old)
       expect(err).toBeInstanceOf(Error)
       expect(err!.message).toContain("agy update")
@@ -130,7 +130,7 @@ describe("account-safety invariants for the agy command line", () => {
     "--worker",
     "--dangerously-skip-permissions",
   ]
-  const ALLOWED = new Set(["acp", "--stdio", "--process-per-session"])
+  const ALLOWED = new Set(["acp", "--stdio", "--process-per-session", "--cli_dir_name=opencode-agy-agent"])
 
   test("argv only ever contains allow-listed flags", () => {
     for (const a of buildAcpArgs()) {
