@@ -118,6 +118,9 @@ const RESET_DURING_SETUP =
  */
 const TOOL_ROW_FAILSAFE_MS = 2_000
 
+/** How long OpenCode's compaction waits for agy's `/compact`; agy may keep working after it, as a settling prompt. */
+const CHECKPOINT_TIMEOUT_MS = 180_000
+
 /** agy's Tool Permission, read once per OpenCode service process (`value` undefined: could not be known). */
 let toolPermissionCheck: { readonly value: string | undefined } | undefined
 
@@ -403,7 +406,7 @@ export class SessionBridgeManager {
     }
     const checkpoint: NonNullable<BridgeSession["checkpoint"]> = { replied: false }
     session.checkpoint = checkpoint
-    session.foregroundCount = 1
+    session.foregroundCount = (session.foregroundCount ?? 0) + 1
     try {
       const { proc, acpSessionId, freshSession } = await this.ensureAcpSession(session)
       if (freshSession || signal.aborted || session.activeTurn || session.proc !== proc) return fallback
@@ -411,26 +414,27 @@ export class SessionBridgeManager {
       // Ignore usage and replayed messages emitted by session/resume.
       checkpoint.used = undefined
       checkpoint.replied = false
-      const cancel = () => proc.notifyCancel(acpSessionId)
-      signal.addEventListener("abort", cancel, { once: true })
-      try {
-        const result = await proc.prompt(acpSessionId, [{ type: "text", text: "/compact" }], { timeoutMs: 180_000 })
-        if (signal.aborted || result.stopReason !== "end_turn" || checkpoint.replied || checkpoint.used === undefined) {
-          return fallback
-        }
-        // ACP can report the summary request's input size here, not the next turn's context.
-        return `Antigravity /compact completed via ACP in ${((Date.now() - started) / 1000).toFixed(1)}s.`
-      } catch {
-        cancel()
-        return fallback
-      } finally {
-        signal.removeEventListener("abort", cancel)
+      // No signal or timeout on the request itself: giving up must not forget agy's reply. Until agy answers, the
+      // prompt stays the settling barrier, so the next turn never lands on a session still compacting.
+      const pending = proc.prompt(acpSessionId, [{ type: "text", text: "/compact" }])
+      const settle = () => {
+        if (session.settlingPrompt === tracked) session.settlingPrompt = undefined
       }
+      const tracked: Promise<void> = pending.then(settle, settle)
+      session.settlingPrompt = tracked
+      const result = await waitForCheckpoint(pending, signal)
+      if (!result) {
+        if (!proc.isClosed) proc.notifyCancel(acpSessionId)
+        return fallback
+      }
+      if (result.stopReason !== "end_turn" || checkpoint.replied || checkpoint.used === undefined) return fallback
+      // ACP can report the summary request's input size here, not the next turn's context.
+      return `Antigravity /compact completed via ACP in ${((Date.now() - started) / 1000).toFixed(1)}s.`
     } catch {
       return fallback
     } finally {
       session.checkpoint = undefined
-      session.foregroundCount = 0
+      session.foregroundCount = Math.max(0, (session.foregroundCount ?? 1) - 1)
     }
   }
 
@@ -1414,6 +1418,25 @@ export class SessionBridgeManager {
     if (endTurnWithError(turn, error, error.message)) return
     if (session.activeTurn === turn) session.activeTurn = undefined
   }
+}
+
+/** agy's answer to `/compact`; undefined when it failed, OpenCode gave up, or the wait timed out. Never rejects. */
+function waitForCheckpoint(
+  pending: Promise<AcpPromptResult>,
+  signal: AbortSignal,
+): Promise<AcpPromptResult | undefined> {
+  return new Promise((resolve) => {
+    const done = (result?: AcpPromptResult) => {
+      clearTimeout(timer)
+      signal.removeEventListener("abort", onAbort)
+      resolve(result)
+    }
+    const onAbort = () => done()
+    const timer = setTimeout(done, CHECKPOINT_TIMEOUT_MS)
+    signal.addEventListener("abort", onAbort, { once: true })
+    if (signal.aborted) done()
+    pending.then(done, () => done())
+  })
 }
 
 /** What the person sees when agy could not be started; anything unexpected is rethrown. */

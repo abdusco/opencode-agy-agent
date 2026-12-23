@@ -45,6 +45,35 @@ test("automatic compaction and failed resumes never prompt or start fresh", asyn
   expect((await compact("manual", "missing")).calls).toEqual([])
 })
 
+test("giving up on /compact cancels it and holds the next turn until agy answers", async () => {
+  const ctx = fakeBridgeContext({
+    storage: { [agySessionStorageKey("test")]: "existing" },
+    sessionContext: () => [{ type: "compaction", status: "running", reason: "manual" }],
+  })
+  let proc: any
+  const bridge = new SessionBridgeManager(ctx, "/tmp/acp-test-dir", {
+    createProc: () => (proc = fakeAcpProcess({ prompt: "defer" })),
+  })
+  try {
+    const abort = new AbortController()
+    const result = bridge.compact("test", abort.signal)
+    while (!proc?._state.deferred.length) await new Promise((r) => setTimeout(r, 1))
+    abort.abort()
+    expect((await result).status).toContain("unconfirmed")
+    expect(proc._state.cancels).toEqual(["existing"])
+    const session = (bridge as any).sessions.get("test")
+    expect(session.checkpoint).toBeUndefined()
+    expect(session.foregroundCount).toBe(0)
+    const settling = session.settlingPrompt
+    expect(settling).toBeDefined()
+    proc._state.deferred[0].resolve({ stopReason: "cancelled" })
+    await settling
+    expect(session.settlingPrompt).toBeUndefined()
+  } finally {
+    await bridge.disposeAll()
+  }
+})
+
 test("ordinary replies, cancellation and missing usage never claim a checkpoint", async () => {
   for (const mode of ["chat", "cancel", "silent"]) {
     expect((await compact("manual", mode)).status).toContain("unconfirmed")
