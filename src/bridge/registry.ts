@@ -404,7 +404,13 @@ export class SessionBridgeManager {
     if (session.activeTurn || session.foregroundCount || session.settlingPrompt || session.pendingFreshHandoff) {
       return `${fallback} Session busy or awaiting handoff.`
     }
-    const checkpoint: NonNullable<BridgeSession["checkpoint"]> = { replied: false }
+    let finished!: () => void
+    const checkpoint: NonNullable<BridgeSession["checkpoint"]> = {
+      replied: false,
+      done: new Promise<void>((resolve) => {
+        finished = resolve
+      }),
+    }
     session.checkpoint = checkpoint
     session.foregroundCount = (session.foregroundCount ?? 0) + 1
     try {
@@ -435,6 +441,7 @@ export class SessionBridgeManager {
     } finally {
       session.checkpoint = undefined
       session.foregroundCount = Math.max(0, (session.foregroundCount ?? 1) - 1)
+      finished()
     }
   }
 
@@ -1151,7 +1158,8 @@ export class SessionBridgeManager {
     options: LanguageModelV3CallOptions,
     stored: StoredMessages | undefined,
   ): Promise<ReadableStream<LanguageModelV3StreamPart>> {
-    if (session.checkpoint) throw new Error("Antigravity is compacting this conversation. Retry when it finishes.")
+    // A forwarded /compact owns the agy session: wait for it (bounded by its timeout), then for agy to settle it.
+    await session.checkpoint?.done
     await this.awaitSettlingPrompt(session)
     // The settling prompt may have hit an access-level failure while we waited.
     const postSettleBlock = this.access.current()

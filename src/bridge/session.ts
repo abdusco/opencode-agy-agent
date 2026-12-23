@@ -100,7 +100,8 @@ export interface BridgeSession {
    * the same live proc. Never rejects; cleared on settle.
    */
   settlingPrompt?: Promise<void>
-  checkpoint?: { replied: boolean; used?: number }
+  /** A forwarded `/compact` in progress; `done` resolves once OpenCode's compaction stops waiting for it. */
+  checkpoint?: { replied: boolean; used?: number; readonly done: Promise<void> }
   /** Foreground reservations held by live doStream turns (excluded from idle LRU). */
   foregroundCount?: number
   lastContextUsed?: number

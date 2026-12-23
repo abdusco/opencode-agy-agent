@@ -74,6 +74,33 @@ test("giving up on /compact cancels it and holds the next turn until agy answers
   }
 })
 
+test("a new turn waits for a running checkpoint instead of failing", async () => {
+  const bridge = new SessionBridgeManager(fakeBridgeContext(), "/tmp/acp-test-dir", {
+    createProc: () => fakeAcpProcess(),
+  })
+  try {
+    const session = (bridge as any).getOrCreateSession("test")
+    let release!: () => void
+    session.checkpoint = { replied: false, done: new Promise<void>((r) => (release = r)) }
+    let ensured = false
+    ;(bridge as any).ensureAcpSession = async () => {
+      ensured = true
+      throw new Error("stop after setup")
+    }
+    const turn = (bridge as any)
+      .startTurn(session, "gemini", undefined, { prompt: [] }, undefined)
+      .catch((e: Error) => e)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(ensured).toBe(false)
+    session.checkpoint = undefined
+    release()
+    expect((await turn).message).toBe("stop after setup")
+    expect(ensured).toBe(true)
+  } finally {
+    await bridge.disposeAll()
+  }
+})
+
 test("ordinary replies, cancellation and missing usage never claim a checkpoint", async () => {
   for (const mode of ["chat", "cancel", "silent"]) {
     expect((await compact("manual", mode)).status).toContain("unconfirmed")
